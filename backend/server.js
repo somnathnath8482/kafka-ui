@@ -117,6 +117,9 @@ function formatMessageRecord(partition, message) {
   const timestamp = Number.isFinite(timestampAsNumber) && timestampAsNumber > 0
     ? new Date(timestampAsNumber).toISOString()
     : null;
+  const keyBytes = Buffer.isBuffer(message.key) ? message.key.length : 0;
+  const valueBytes = Buffer.isBuffer(message.value) ? message.value.length : 0;
+  const headersCount = Object.keys(message.headers || {}).length;
 
   return {
     partition,
@@ -125,6 +128,10 @@ function formatMessageRecord(partition, message) {
     value: toText(message.value),
     timestamp,
     headers: formatHeaders(message.headers),
+    keyBytes,
+    valueBytes,
+    totalBytes: keyBytes + valueBytes,
+    headersCount,
   };
 }
 
@@ -352,6 +359,30 @@ app.post("/topics", async (req, res, next) => {
   }
 });
 
+app.delete("/topics/:name", async (req, res, next) => {
+  try {
+    await ensureAdmin();
+    const topicName = (req.params.name || "").trim();
+
+    if (!topicName) {
+      res.status(400).json({ error: "Topic name is required" });
+      return;
+    }
+
+    await admin.deleteTopics({
+      topics: [topicName],
+      timeout: 30000,
+    });
+
+    res.json({
+      status: "ok",
+      deletedTopic: topicName,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/topics/:name", async (req, res, next) => {
   try {
     const topicName = req.params.name;
@@ -491,6 +522,48 @@ app.post("/produce", async (req, res, next) => {
       partition: result[0]?.partition,
       baseOffset: result[0]?.baseOffset,
       logAppendTime: result[0]?.logAppendTime || null,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/topics/:name/tombstone", async (req, res, next) => {
+  try {
+    const topic = (req.params.name || "").trim();
+    const { key, partition, headers } = req.body || {};
+
+    if (!topic) {
+      res.status(400).json({ error: "Topic name is required" });
+      return;
+    }
+
+    if (key === undefined || key === null || String(key).trim() === "") {
+      res.status(400).json({ error: "'key' is required for tombstone messages" });
+      return;
+    }
+
+    await ensureProducer();
+
+    const result = await producer.send({
+      topic,
+      messages: [
+        {
+          key: String(key),
+          value: null,
+          partition: Number.isInteger(partition) ? partition : undefined,
+          headers: headers && typeof headers === "object" ? headers : undefined,
+        },
+      ],
+      acks: -1,
+    });
+
+    res.json({
+      status: "ok",
+      topic,
+      partition: result[0]?.partition,
+      baseOffset: result[0]?.baseOffset,
+      note: "Tombstone written. Actual deletion depends on topic compaction policy.",
     });
   } catch (error) {
     next(error);

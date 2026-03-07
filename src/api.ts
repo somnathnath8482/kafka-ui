@@ -1,11 +1,14 @@
 import {
   CreateTopicPayload,
   CreateTopicResponse,
+  DeleteTopicResponse,
   ClusterOverview,
   ConsumerGroup,
   MessageResponse,
   ProducePayload,
   ProduceResponse,
+  TombstonePayload,
+  TombstoneResponse,
   TopicDetails,
   TopicSummary,
 } from "./types";
@@ -49,6 +52,12 @@ export async function fetchTopicDetails(name: string): Promise<TopicDetails> {
   return request<TopicDetails>(`/topics/${encodeURIComponent(name)}`);
 }
 
+export async function deleteTopic(name: string): Promise<DeleteTopicResponse> {
+  return request<DeleteTopicResponse>(`/topics/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+  });
+}
+
 export async function fetchTopicMessages(params: {
   topic: string;
   partition: number;
@@ -73,6 +82,16 @@ export async function fetchTopicMessages(params: {
 
 export async function produceMessage(payload: ProducePayload): Promise<ProduceResponse> {
   return request<ProduceResponse>("/produce", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function sendTombstone(
+  topic: string,
+  payload: TombstonePayload
+): Promise<TombstoneResponse> {
+  return request<TombstoneResponse>(`/topics/${encodeURIComponent(topic)}/tombstone`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
