@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import "./App.css";
 import {
   createTopic,
+  deleteTopic,
   fetchClusterOverview,
   fetchConsumerGroups,
   fetchTopicDetails,
   fetchTopicMessages,
   fetchTopics,
   produceMessage,
+  sendTombstone,
 } from "./api";
 import {
   ClusterOverview,
@@ -78,6 +80,9 @@ function App() {
   const [errorText, setErrorText] = useState<string>("");
   const [produceStatus, setProduceStatus] = useState<string>("");
   const [createTopicStatus, setCreateTopicStatus] = useState<string>("");
+  const [topicDeleteStatus, setTopicDeleteStatus] = useState<string>("");
+  const [tombstoneStatus, setTombstoneStatus] = useState<string>("");
+  const [groupsLastUpdatedAt, setGroupsLastUpdatedAt] = useState<string>("");
 
   const filteredTopics = useMemo(() => {
     const term = topicFilter.trim().toLowerCase();
@@ -119,6 +124,7 @@ function App() {
     try {
       const groups = await fetchConsumerGroups();
       setConsumerGroups(groups);
+      setGroupsLastUpdatedAt(new Date().toISOString());
       if (!expandedGroupId && groups.length > 0) {
         setExpandedGroupId(groups[0].groupId);
       }
@@ -282,6 +288,7 @@ function App() {
       );
       setErrorText("");
       setNewTopicName("");
+      setTopicDeleteStatus("");
       await loadTopics();
       await loadOverview();
       setSelectedTopic(response.topic);
@@ -289,6 +296,71 @@ function App() {
     } catch (error) {
       setCreateTopicStatus("");
       setErrorText(`Failed to create topic: ${toErrorMessage(error)}`);
+    }
+  };
+
+  const onDeleteTopic = async () => {
+    if (!selectedTopic) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete topic '${selectedTopic}'? This operation is irreversible.`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const response = await deleteTopic(selectedTopic);
+      setTopicDeleteStatus(`Topic '${response.deletedTopic}' deleted.`);
+      setCreateTopicStatus("");
+      setTombstoneStatus("");
+      setProduceStatus("");
+      setErrorText("");
+      setSelectedTopic("");
+      setTopicDetails(null);
+      setMessageResponse(null);
+      setSelectedMessage(null);
+      await loadTopics();
+      await loadOverview();
+    } catch (error) {
+      setTopicDeleteStatus("");
+      setErrorText(`Failed to delete topic: ${toErrorMessage(error)}`);
+    }
+  };
+
+  const onDeleteMessage = async () => {
+    if (!selectedTopic || !selectedMessage) {
+      return;
+    }
+
+    if (!selectedMessage.key) {
+      setErrorText("Selected message has no key. Tombstone delete requires a key.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Write tombstone for key '${selectedMessage.key}' on topic '${selectedTopic}' partition ${selectedMessage.partition}?`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const response = await sendTombstone(selectedTopic, {
+        key: selectedMessage.key,
+        partition: selectedMessage.partition,
+      });
+
+      setTombstoneStatus(
+        `Tombstone written at offset ${response.baseOffset}. ${response.note}`
+      );
+      setErrorText("");
+      await loadMessages("latest");
+    } catch (error) {
+      setTombstoneStatus("");
+      setErrorText(`Failed to delete message: ${toErrorMessage(error)}`);
     }
   };
 
@@ -320,6 +392,8 @@ function App() {
       {errorText && <div className="error-banner">{errorText}</div>}
       {produceStatus && <div className="success-banner">{produceStatus}</div>}
       {createTopicStatus && <div className="success-banner">{createTopicStatus}</div>}
+      {topicDeleteStatus && <div className="success-banner">{topicDeleteStatus}</div>}
+      {tombstoneStatus && <div className="success-banner">{tombstoneStatus}</div>}
 
       <section className="stats-grid">
         <article className="stat-card">
@@ -367,7 +441,7 @@ function App() {
                   setActiveTab("topic");
                 }}
               >
-                <span>{topic.name}</span>
+                <span className="topic-list-name">{topic.name}</span>
                 <small>
                   {topic.partitionCount}p / rf {topic.replicationFactor}
                 </small>
@@ -431,6 +505,13 @@ function App() {
 
               <hr className="section-divider" />
               <h2>{selectedTopic || "No topic selected"}</h2>
+              {selectedTopic && (
+                <div className="topic-action-row">
+                  <button className="danger-button" onClick={() => void onDeleteTopic()}>
+                    Delete Topic
+                  </button>
+                </div>
+              )}
               {loadingTopicDetails && <p className="muted">Loading topic details...</p>}
               {!loadingTopicDetails && topicDetails && (
                 <>
@@ -610,8 +691,24 @@ function App() {
 
               {selectedMessage && (
                 <div className="json-panel">
-                  <h3>Selected Message JSON View</h3>
+                  <div className="panel-header-row">
+                    <h3>Selected Message Info</h3>
+                    <button className="danger-button" onClick={() => void onDeleteMessage()}>
+                      Delete Message (Tombstone)
+                    </button>
+                  </div>
+                  <div className="summary-row">
+                    <span>Partition: {selectedMessage.partition}</span>
+                    <span>Offset: {selectedMessage.offset}</span>
+                    <span>Timestamp: {selectedMessage.timestamp || "n/a"}</span>
+                    <span>Key Bytes: {selectedMessage.keyBytes}</span>
+                    <span>Value Bytes: {selectedMessage.valueBytes}</span>
+                    <span>Headers: {selectedMessage.headersCount}</span>
+                  </div>
+                  <h3>Payload (JSON Pretty View)</h3>
                   <pre>{selectedMessagePayload}</pre>
+                  <h3>Headers</h3>
+                  <pre>{JSON.stringify(selectedMessage.headers, null, 2)}</pre>
                 </div>
               )}
             </section>
@@ -665,6 +762,9 @@ function App() {
                   {loadingGroups ? "Refreshing..." : "Refresh Groups"}
                 </button>
               </div>
+              {groupsLastUpdatedAt && (
+                <p className="muted">Last updated: {new Date(groupsLastUpdatedAt).toLocaleString()}</p>
+              )}
 
               {loadingGroups && <p className="muted">Loading consumer groups...</p>}
               {!loadingGroups && consumerGroups.length === 0 && (
@@ -677,6 +777,7 @@ function App() {
                     <tr>
                       <th>Group ID</th>
                       <th>State</th>
+                      <th>Protocol</th>
                       <th>Members</th>
                       <th>Total Lag</th>
                     </tr>
@@ -690,6 +791,7 @@ function App() {
                       >
                         <td>{group.groupId}</td>
                         <td>{group.state || "n/a"}</td>
+                        <td>{group.protocolType || "n/a"}</td>
                         <td>{group.memberCount}</td>
                         <td>{group.totalLag}</td>
                       </tr>

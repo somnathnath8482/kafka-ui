@@ -25,8 +25,10 @@ A lightweight web UI for managing and inspecting an Apache Kafka cluster.
 - Cluster overview with broker/topic/partition counts
 - Topic list with search/filter
 - Topic creation from UI
+- Topic deletion from UI
 - Topic details (partitions, leader, replicas, ISR, offsets)
 - Message browser (latest/earliest/custom offset + pagination)
+- Message deletion via tombstone (for compacted topics)
 - JSON pretty view for message payloads
 - Produce message (optional key and partition)
 - Consumer groups with members, committed offsets, and lag
@@ -108,8 +110,10 @@ npm run build
 
 - `GET /topics`
 - `POST /topics`
+- `DELETE /topics/:name`
 - `GET /topics/:name`
 - `GET /topics/:name/messages?partition=0&from=latest|earliest|offset&offset=123&limit=50`
+- `POST /topics/:name/tombstone`
 
 Create topic request body:
 

@@ -10,6 +10,7 @@
   --accent-soft: #cde7dd;
   --error: #b3261e;
   --success: #165f31;
+  --pop:#596e6d;
 }
 
 .app-shell {
@@ -169,6 +170,11 @@ textarea {
   background: var(--accent-soft);
 }
 
+.topic-list-name {
+  color: var(--pop);
+  font-weight: bold;
+}
+
 .main-panel {
   padding: 0.85rem;
 }
@@ -226,6 +232,12 @@ textarea {
   flex-wrap: wrap;
   margin-bottom: 0.75rem;
   color: var(--muted);
+}
+
+.topic-action-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
 }
 
 .table-wrap {
@@ -293,6 +305,16 @@ button {
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.danger-button {
+  border-color: #9e2b1d;
+  background: #be3a29;
+  color: #fff;
+}
+
+.danger-button:hover {
+  background: #a42f21;
 }
 
 .json-panel {

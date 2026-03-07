@@ -44,6 +44,10 @@ export interface KafkaMessage {
   value: string | null;
   timestamp: string | null;
   headers: Record<string, string | null>;
+  keyBytes: number;
+  valueBytes: number;
+  totalBytes: number;
+  headersCount: number;
 }
 
 export interface MessageResponse {
@@ -87,6 +91,24 @@ export interface CreateTopicResponse {
   topic: string;
   numPartitions: number;
   replicationFactor: number;
+}
+
+export interface DeleteTopicResponse {
+  status: string;
+  deletedTopic: string;
+}
+
+export interface TombstonePayload {
+  key: string;
+  partition?: number;
+}
+
+export interface TombstoneResponse {
+  status: string;
+  topic: string;
+  partition: number;
+  baseOffset: string;
+  note: string;
 }
 
 export interface ConsumerGroupMember {
